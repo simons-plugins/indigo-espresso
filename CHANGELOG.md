@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026.1.2
+- Fix: a tank that runs dry overnight is now learned. If the machine is switched on, draws no power ("No draw"), and power then returns, the water used since the last refill is recorded as a tankful (subject to the usual minimum size), instead of being thrown away. On 14 Dec this discarded a real tankful of 8 shots.
+
 ## 2026.1.1
 - New **Mark tank refilled after running empty** action and menu item: use it when the tank ran dry but the plugin never noticed (keep-warm power can mask it). It learns this tankful, then refills. The existing mark-refilled action keeps its id but is now named **Mark tank topped up (no learning)**.
 

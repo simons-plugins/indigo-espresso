@@ -265,7 +265,12 @@ class Detector:
             self.fill_exempt_until = t + STARTUP_FILL_S
             self.last_active_t = t
         if self.status in ("tankEmpty", "noDraw") and watts >= self.th["pumpMinW"]:
-            events.append({"type": "tankRefilled", "t": t, "manual": False})
+            event = {"type": "tankRefilled", "t": t, "manual": False}
+            if self.status == "noDraw":
+                # power returning proves the tank was empty, not the machine switched off
+                event.update(shots=self.shots_since_refill, pumpSeconds=round(self.pump_seconds),
+                             learned=self._learn_tankful())
+            events.append(event)
             self.pump_seconds = 0.0
             self.tank_low_fired = False
             self.shots_since_refill = 0

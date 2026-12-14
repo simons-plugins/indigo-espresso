@@ -494,3 +494,68 @@ def test_plain_mark_refilled_still_never_learns():
     det.pump_seconds = 400.0
     ev = det.mark_refilled(T0)
     assert det.tank_history == [] and "learned" not in ev[0]
+
+
+# ---- auto-refill out of noDraw learns the tankful (the tank ran dry overnight) ----
+
+def no_draw(det, pump_seconds, shots=0):
+    """Plug on with no draw until noDraw; pump_seconds/shots carry over from before."""
+    det.pump_seconds, det.shots_since_refill = pump_seconds, shots
+    feed(det, [(0, 1.7, True)])
+    ticks(det, 1, 4 * 60)
+    assert det.status == "noDraw"
+
+
+def power_returns(det):
+    ev = det.reading(T0 + 1000, 233, True)
+    assert types(ev) == ["tankRefilled"] and ev[0]["manual"] is False
+    return ev[0]
+
+
+def test_no_draw_then_power_learns_the_tankful():
+    det = Detector(BIANCA)
+    det.tank_history = [463.0, 456.0, 359.0]
+    no_draw(det, 398.0, shots=8)
+    e = power_returns(det)
+    assert e["learned"] is True and e["shots"] == 8 and e["pumpSeconds"] == 398
+    assert det.tank_history == [456.0, 359.0, 398.0]
+    assert det.pump_seconds == 0 and det.shots_since_refill == 0 and det.status == "heating"
+
+
+def test_no_draw_then_power_learns_a_first_tankful():
+    det = Detector(BIANCA)
+    no_draw(det, 200.0, shots=4)
+    assert power_returns(det)["learned"] is True
+    assert det.tank_history == [200.0]
+
+
+def test_no_draw_with_a_small_count_is_not_learned_but_still_resets():
+    # switched off at the wall soon after a few shots, then on again: not a tank
+    det = Detector(BIANCA)
+    det.tank_history = [300.0]
+    no_draw(det, 30.0, shots=1)          # floor = max(60, 150)
+    e = power_returns(det)
+    assert e["learned"] is False and e["pumpSeconds"] == 30
+    assert det.tank_history == [300.0] and det.pump_seconds == 0
+    det2 = Detector(BIANCA)
+    no_draw(det2, 59.0)                  # absolute floor, empty history
+    assert power_returns(det2)["learned"] is False and det2.tank_history == []
+
+
+def test_no_draw_then_power_skips_an_untrusted_count():
+    det = Detector(BIANCA)
+    det.skip_next_learn = True
+    no_draw(det, 400.0, shots=8)
+    assert power_returns(det)["learned"] is False
+    assert det.tank_history == [] and det.skip_next_learn is False
+
+
+def test_auto_refill_from_tank_empty_does_not_learn_again():
+    det = Detector(BIANCA)
+    empty_after_shot(det)                 # learned once, in _tank_empty
+    learned = list(det.tank_history)
+    assert len(learned) == 1
+    ev = det.reading(T0 + 1100, 230, True)
+    assert types(ev) == ["tankRefilled"]
+    assert "learned" not in ev[0] and "shots" not in ev[0] and "pumpSeconds" not in ev[0]
+    assert det.tank_history == learned
